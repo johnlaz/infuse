@@ -764,7 +764,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline-offset:0
 <div class="topbar">
   <img class="logo-ic" src="icon-192.png" alt="" width="28" height="28">
   <div class="logo">INFUSE<span>SI</span></div>
-  <div class="logo-ver appver" id="verStamp">v5.1.0</div>
+  <div class="logo-ver appver" id="verStamp">v5.1.1</div>
   <div class="vsep"></div>
 
   <!-- Mode Tabs -->
@@ -1220,9 +1220,9 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline-offset:0
     <button class="pvbtn pvc" onclick="togglePreview()">✕</button>
   </div>
   <div class="pv-split" id="pvSplitWrap">
-    <iframe class="pvif" id="pvif" sandbox="allow-same-origin allow-scripts allow-popups"></iframe>
+    <iframe class="pvif" id="pvif" sandbox="allow-scripts allow-popups"></iframe>
     <div class="pv-divider" id="pvDivider" style="display:none"></div>
-    <iframe class="pvif" id="pvif2" sandbox="allow-same-origin allow-scripts allow-popups" style="display:none"></iframe>
+    <iframe class="pvif" id="pvif2" sandbox="allow-scripts allow-popups" style="display:none"></iframe>
   </div>
 </div>
 
@@ -1767,7 +1767,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline-offset:0
     <!-- App info -->
     <div class="cptitle" style="margin-top:12px">About</div>
     <div style="background:var(--bg0);border:1px solid var(--bd);border-radius:var(--rs);padding:10px 12px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--t2);line-height:1.8">
-      INFUSE Site Injector <span class="appver" style="color:var(--ac)">v5.1.0</span><br>
+      INFUSE Site Injector <span class="appver" style="color:var(--ac)">v5.1.1</span><br>
       HTML editor &amp; two-site INFUSE mashup tool<br>
       AI powered by <span style="color:#f97316">Groq · <span id="aboutModels">llama-3.3-70b-versatile</span></span><br>
       Hosted on GitHub Pages · Single-file PWA · No build tools
@@ -1815,7 +1815,7 @@ const S = {
   undoStack:[], // [{id, type, old, new}]
 };
 
-const APP_VER = '5.1.0'; // keep in sync with VERSION in sw.js
+const APP_VER = '5.1.1'; // keep in sync with VERSION in sw.js
 const APP_KEY = 'INFUSE-SI';
 
 // ════════════════════════════════════════
@@ -2038,7 +2038,7 @@ function renderFiles() {
   document.getElementById('fList').innerHTML = S.files.map((f,i) => `
     <div class="fi ${S.sel===i?'sel':''}" onclick="selFile(${i})">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-      <div class="fi-nm" title="${f.name}">${f.name}</div>
+      <div class="fi-nm" title="${String(f.name).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}">${String(f.name).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div>
       <div class="fi-rm" onclick="rmFile(event,${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
     </div>`).join('');
   document.getElementById('sBtn').disabled = S.files.length === 0;
@@ -2645,9 +2645,17 @@ function setCompareView(view) {
     document.getElementById('pvu').textContent = view === 'a' ? `preview://${S.slotA?.name||'A'}` : view === 'b' ? `preview://${S.slotB?.name||'B'}` : view === 'infused' ? 'preview://infused.html' : 'preview://index.html';
   }
 }
+/* The preview frame is isolated, so audit styling and scrolling are done by this helper inside it. */
+const PV_HELPER = '<scr' + 'ipt>addEventListener("message",function(e){if(e.source!==parent||!e.data)return;var d=e.data;' +
+  'if(d.type==="pv-style"){var s=document.getElementById("infuse-audit-style");if(!d.css){if(s)s.remove();return;}' +
+  'if(!s){s=document.createElement("style");s.id="infuse-audit-style";(document.head||document.documentElement).appendChild(s);}s.textContent=d.css;}' +
+  'if(d.type==="pv-scroll"){var el=null;try{el=document.querySelector(d.path);}catch(x){}' +
+  'if(!el)el=Array.prototype.find.call(document.querySelectorAll(d.tag||"*"),function(c){return(c.textContent||"").trim().indexOf(d.text)===0;});' +
+  'if(el)el.scrollIntoView({behavior:"smooth",block:"center"});}});</scr' + 'ipt>';
+
 function loadIframe(id, html) {
   const frame = document.getElementById(id);
-  const blob = new Blob([html||'<html><body style="background:#111;color:#666;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:14px">No content loaded</body></html>'], {type:'text/html'});
+  const blob = new Blob([html ? html + PV_HELPER : '<html><body style="background:#111;color:#666;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:14px">No content loaded</body></html>'], {type:'text/html'});
   const url = URL.createObjectURL(blob);
   if (frame._url) URL.revokeObjectURL(frame._url);
   frame._url = url; frame.src = url;
@@ -4574,19 +4582,16 @@ function updateAuditPreview() {
   const pv = document.getElementById('pvif');
   if (!pv) return;
   try {
-    const doc = pv.contentDocument || pv.contentWindow?.document;
-    if (!doc) return;
-    let existing = doc.getElementById('infuse-audit-style');
-    if (!S.auditOn) { existing?.remove(); return; }
-    if (!existing) { existing = doc.createElement('style'); existing.id = 'infuse-audit-style'; doc.head?.appendChild(existing); }
+    if (!S.auditOn) { pv.contentWindow.postMessage({ type: 'pv-style', css: '' }, '*'); return; }
     const oldH = S.auditOld.replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
     const newH = S.auditNew.replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
-    existing.textContent = `
+    const css = `
       a[href*="${newH || '__NO_MATCH__'}"]{outline:2px solid #68d391!important;outline-offset:2px;position:relative}
       a[href*="${oldH || '__NO_MATCH2__'}"]{outline:2px solid #fc8181!important;outline-offset:2px}
       a[href^="http"]:not([href*="${newH || '__NO_MATCH__'}"]):not([href*="${oldH || '__NO_MATCH2__'}"]):not([href*="//"]){outline:1px dashed #f6ad55!important;outline-offset:1px}
     `;
-  } catch (_) { /* cross-origin sandbox */ }
+    pv.contentWindow.postMessage({ type: 'pv-style', css }, '*');
+  } catch (_) { /* preview not ready */ }
 }
 
 // ════════════════════════════════════════
@@ -4681,19 +4686,8 @@ function scrollPreviewToField(f) {
   const pv = document.getElementById('pvif');
   if (!pv) return;
   try {
-    const doc = pv.contentDocument || pv.contentWindow?.document;
-    if (!doc) return;
-    // Build a simple CSS selector from the path
-    // path is like: html>body>div:nth-child(2)>p
-    let el;
-    try { el = doc.querySelector(f.path); } catch (_) { el = null; }
-    if (!el) {
-      // Fallback: try to find by text content
-      const candidates = doc.querySelectorAll(f.tag || '*');
-      el = [...candidates].find(c => (c.textContent||'').trim().startsWith((f.text||'').substring(0,30)));
-    }
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  } catch (_) { /* sandbox */ }
+    pv.contentWindow.postMessage({ type: 'pv-scroll', path: f.path, tag: f.tag || '*', text: (f.text || '').substring(0, 30) }, '*');
+  } catch (_) { /* preview not ready */ }
 }
 
 // ════════════════════════════════════════
@@ -5389,7 +5383,7 @@ function audExportCSV() {
         </div>
       </div>
     </div>
-    <div class="rp-bdg">INFUSE <span class="appver">v5.1.0</span> · Groq AI</div>
+    <div class="rp-bdg">INFUSE <span class="appver">v5.1.1</span> · Groq AI</div>
   </div>
 
 <script>

@@ -1,6 +1,6 @@
 // INFUSE Site Injector — Service Worker
 // Keep CACHE in sync with APP_VER in index.html (the page checks this at runtime).
-const VERSION = '5.1.0';
+const VERSION = '5.1.1';
 const CACHE = 'infuse-v' + VERSION;
 const ASSETS = [
   './',
